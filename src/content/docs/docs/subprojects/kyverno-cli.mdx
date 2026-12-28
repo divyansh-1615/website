@@ -1111,6 +1111,132 @@ kyverno test https://github.com/owner/repository/path/to/tests -b branch-name
 
 Use the `-f` flag to set a custom file name which includes test cases. By default, `test` will search for a file called `kyverno-test.yaml`.
 
+### Advanced Assertions with `checks`
+
+In addition to `results`, a `kyverno-test.yaml` manifest accepts a `checks` array for fine-grained assertions using [assertion trees](/blog/2023/12/13/kyverno-chainsaw-exploring-the-power-of-assertion-trees/). Each entry in `checks` filters matching evaluations with `match` and evaluates `assert` (must produce no errors) or `error` (negative assertion: passes when at least one assertion error is produced) against each matched rule response.
+
+#### `match` filters
+
+Each filter under `match` is an optional assertion tree:
+
+- `match.resource`: evaluated against the evaluated Kubernetes resource manifest (for example `kind` and `metadata.name`).
+- `match.policy`: evaluated against the policy manifest (for example `kind` and `metadata.name`).
+- `match.rule`: evaluated against `{"name": "<rule-name>"}` to target a specific rule in policies with named rules.
+
+#### Input object for `assert` and `error`
+
+For every rule response that satisfies `match`, Kyverno evaluates the `assert` and `error` assertion trees against the following object:
+
+| Field               | Type              | Description                                                                          |
+| ------------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `name`              | `string`          | Rule name (empty string for rule-less CEL policies such as `ValidatingPolicy`).      |
+| `ruleType`          | `string`          | Rule type (`Validation`, `Mutation`, `Generation`, `ImageVerify`, or `Deletion`).    |
+| `message`           | `string`          | Message returned by the rule evaluation.                                             |
+| `status`            | `string`          | Rule status (`pass`, `fail`, `warning`, `error`, or `skip`).                         |
+| `podSecurityChecks` | `object` / `null` | Pod Security Standards check details (`level`, `version`, `checks`) when applicable. |
+| `exceptions`        | `array` / `null`  | Exceptions applied during rule evaluation, if any.                                   |
+
+Parenthesized keys in assertion trees (such as `(object.message.contains('team'))`) are evaluated as CEL expressions with `object` bound to the current node and `bindings` holding any `-> name` bindings.
+
+#### Example
+
+Policy manifest (`policy.yaml`):
+
+```yaml
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-team-label
+spec:
+  validationActions:
+    - Deny
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - message: 'The label `team` is required.'
+      expression: "'team' in object.metadata.?labels.orValue([])"
+```
+
+Resource manifest (`resource.yaml`):
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-team-label
+  labels:
+    app: myapp
+spec:
+  containers:
+    - name: nginx
+      image: nginx:latest
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: with-team-label
+  labels:
+    app: myapp
+    team: platform
+spec:
+  containers:
+    - name: nginx
+      image: nginx:latest
+```
+
+Test manifest (`kyverno-test.yaml`):
+
+```yaml
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: check-team-label-test
+policies:
+  - policy.yaml
+resources:
+  - resource.yaml
+checks:
+  - match:
+      policy:
+        kind: ValidatingPolicy
+        metadata:
+          name: require-team-label
+      resource:
+        kind: Pod
+        metadata:
+          name: no-team-label
+    assert:
+      message: The label `team` is required.
+      status: fail
+  - match:
+      resource:
+        metadata:
+          name: no-team-label
+    assert:
+      (object.message.contains('`team`')): true
+    error:
+      status: pass
+  - match:
+      policy:
+        metadata:
+          name: require-team-label
+      resource:
+        metadata:
+          name: with-team-label
+          labels:
+            team: platform
+    assert:
+      status: pass
+    error:
+      status: fail
+```
+
+Running `kyverno test .` evaluates each `assert` and `error` entry and reports one row per check in the test summary table.
+
 ### Testing Policies with Image Registry Access
 
 For CEL policies which require image registry access to set context variables, those variables may be sourced from a values file or from a live registry by passing the `--registry` flag.
