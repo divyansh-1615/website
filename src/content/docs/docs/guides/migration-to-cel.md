@@ -101,7 +101,7 @@ Here is a mapping of each ClusterPolicy field to the CEL-based equivalent:
 
 | **ClusterPolicy**                     | **CEL-based policies**                                         |
 | ------------------------------------- | -------------------------------------------------------------- |
-| **spec.rules.match**                  | `spec.matchExpressions` and `spec.matchConditions`             |
+| **spec.rules.match**                  | `spec.matchConstraints` and `spec.matchConditions`             |
 | **spec.rules.exclude**                | `spec.matchConstraints.excludeResourceRules`                   |
 | **spec.rules.context**                | `spec.variables`                                               |
 | **spec.rules.preconditions**          | `spec.matchConditions`                                         |
