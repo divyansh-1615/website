@@ -27,7 +27,7 @@ The following JMESPath filters are not yet fully supported in the CEL engine:
 | `base64_encode()`             | `base64.encode(str)`                                               |
 | `divide()`                    | Not yet supported (upstream contribution in progress)              |
 | `equal_fold()`                | `a.lowerAscii() == b.lowerAscii()`                                 |
-| `image_normalize()`           | `image(str).registry()`, `.tag()`, `.repository()`                 |
+| `image_normalize()`           | `parseImageReference(str).registry()`, `.tag()`, `.repository()`   |
 | `items()`                     | `myMap.map(k, {"key": k, "value": myMap[k]})`                      |
 | `label_match()`               | `map1 == map2`                                                     |
 | `lookup()`                    | `map["key"]` / `array[index]`                                      |
@@ -203,9 +203,9 @@ validations:
 
 The JMESPath `image_normalize()` function expands a short image reference to its canonical form, filling in the default registry (`docker.io`) and tag (`latest`) where absent. In CEL, the [Image library](/docs/policy-types/cel-libraries#image-library) parses image references and exposes each component as a method, making it straightforward to inspect or reconstruct the full reference.
 
-| JMESPath               | CEL                                                                  |
-| ---------------------- | -------------------------------------------------------------------- |
-| `image_normalize(img)` | `image(img)` → `.registry()`, `.repository()`, `.tag()`, `.digest()` |
+| JMESPath               | CEL                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `image_normalize(img)` | `parseImageReference(img)` → `.registry()`, `.repository()`, `.tag()`, `.digest()` |
 
 **Example:** This policy requires all container images to come from an approved internal registry.
 
@@ -227,7 +227,7 @@ CEL (`ValidatingPolicy`):
 ```yaml
 validations:
   - expression: >-
-      object.spec.containers.all(c, image(c.image).registry() == "harbor.corp.org")
+      object.spec.containers.all(c, parseImageReference(c.image).registry() == "harbor.corp.org")
     message: All images must come from harbor.corp.org.
 ```
 

@@ -424,7 +424,7 @@ spec:
         (object.spec.containers
           + object.spec.?initContainers.orValue([])
           + object.spec.?ephemeralContainers.orValue([])).all(container,
-          image(container.image).registry() in variables.allowedRegistries)
+          parseImageReference(container.image).registry() in variables.allowedRegistries)
       message: 'The container image registry is not approved by enterprise security policy.'
 ```
 
